@@ -250,6 +250,48 @@ int n64cart_romfs_rename(const char *oldpath, const char *newpath);
 LIBDRAGON_PREVIEW_API
 int n64cart_romfs_rmdir(const char *path);
 
+/**
+ * @brief Initialize the N64cart GDB Remote Serial Protocol (RSP) stub over UART.
+ *
+ * Registers an exception handler and a lightweight 50 Hz UART RX poller for
+ * asynchronous Ctrl+C / late attach. When a GDB client is attached, libdragon
+ * debugf()/stderr output is encapsulated as GDB console ($O) packets.
+ *
+ * Connect from host with:
+ *   mips64-elf-gdb -ex "set serial baud 115200" -ex "target remote /dev/cu.usbserial-..." your.elf
+ *
+ * @param wait_for_attach If true, immediately break into the stub and wait for GDB.
+ * @return true if N64cart UART is available and the GDB stub was initialized.
+ */
+LIBDRAGON_PREVIEW_API
+bool n64cart_gdb_init(bool wait_for_attach);
+
+/**
+ * @brief Trigger a manual software breakpoint into the N64cart GDB stub.
+ *
+ * No-op if #n64cart_gdb_init has not been called.
+ */
+LIBDRAGON_PREVIEW_API
+void n64cart_gdb_breakpoint(void);
+
+/**
+ * @brief Return true if the N64cart GDB stub is initialized.
+ */
+LIBDRAGON_PREVIEW_API
+bool n64cart_gdb_is_active(void);
+
+/**
+ * @brief Return true if a GDB client is currently attached.
+ */
+LIBDRAGON_PREVIEW_API
+bool n64cart_gdb_is_attached(void);
+
+/**
+ * @brief Shut down the N64cart GDB stub, clear breakpoints, and restore handlers.
+ */
+LIBDRAGON_PREVIEW_API
+void n64cart_gdb_close(void);
+
 /** @} */ /* n64cart */
 
 #ifdef __cplusplus

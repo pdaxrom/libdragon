@@ -151,7 +151,7 @@ exception_critical:
 	jal __onCriticalException
 	addiu a0, sp, 32
 
-	j end_interrupt
+	j end_exception_restore_all
 	nop
 
 exception_syscall:
@@ -292,6 +292,30 @@ notcart:
 	# No more interrupts to process
 	sw zero, interrupt_exception_frame
 
+	# Check if N64cart GDB stub requested an async break (Ctrl+C)
+	la t0, __n64cart_gdb_async_break
+	lbu t1, (t0)
+	beqz t1, check_isr_schedule
+	sb zero, (t0)
+
+	mfc0 t0, C0_SR
+	or t0, SR_CU1
+	mtc0 t0, C0_SR
+	jal save_fpu_regs
+	move a0, sp
+	jal finalize_exception_frame
+	nop
+
+	la t0, __n64cart_gdb_async_handler
+	lw t0, (t0)
+	beqz t0, end_exception_restore_all
+	nop
+	jalr t0
+	addiu a0, sp, 32
+	j end_exception_restore_all
+	nop
+
+check_isr_schedule:
 	# Check if some interrupt handler requested
 	# a reschedule to happen
 	la t0, __isr_force_schedule
@@ -476,3 +500,7 @@ inthandler_end:
     .p2align 2
 	.global interrupt_exception_frame
     .lcomm interrupt_exception_frame, 4
+	.global __n64cart_gdb_async_handler
+    .lcomm __n64cart_gdb_async_handler, 4
+	.global __n64cart_gdb_async_break
+    .lcomm __n64cart_gdb_async_break, 1

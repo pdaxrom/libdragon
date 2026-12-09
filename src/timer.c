@@ -44,6 +44,26 @@ static void timer_update_compare(timer_link_t *head, uint32_t now)
 }
 
 /**
+ * @brief Shift active timer deadlines and re-arm C0_COMPARE (used by GDB stub).
+ *
+ * Called with interrupts disabled after restoring or advancing C0_COUNT so no
+ * active timer deadline falls behind @p now (which would wrap by ~91 s).
+ */
+void __timer_resync(uint32_t now, uint32_t shift)
+{
+	if (!TI_timers)
+		return;
+
+	for (timer_link_t *t = TI_timers; t; t = t->next)
+	{
+		t->left += shift;
+		if (TICKS_DISTANCE(now, t->left) <= (int32_t)TIMER_TICKS(10))
+			t->left = now + (uint32_t)TIMER_TICKS(50);
+	}
+	timer_update_compare(TI_timers, now);
+}
+
+/**
  * @brief Process linked list of timers
  *
  * Walk the linked list of timers and call the callbacks of any that

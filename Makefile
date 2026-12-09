@@ -69,6 +69,7 @@ LIBDRAGON_OBJS += \
 	$(BUILD_DIR)/ed64.o \
 	$(BUILD_DIR)/n64cart.o \
 	$(BUILD_DIR)/n64cart_romfs.o \
+	$(BUILD_DIR)/n64cart_gdb.o \
 	$(BUILD_DIR)/rtc.o \
 	$(BUILD_DIR)/rtc_internal.o \
 	$(BUILD_DIR)/graphics.o \

@@ -78,6 +78,9 @@ static int sdfs_vol_id = -1;
 /** @brief debug writer functions (USB, IS64/emux, SD, UART) */
 static void (*debug_writer[4])(const uint8_t *buf, int size) = { 0 };
 
+/** @brief Optional GDB RSP console output hook (set by n64cart_gdb_init) */
+void (*__n64cart_gdb_console_hook)(const uint8_t *data, int len) = NULL;
+
 /** @brief internal backtrace printing function */
 void __debug_backtrace(FILE *out, bool skip_exception);
 
@@ -163,6 +166,11 @@ static void usblog_write(const uint8_t *data, int len)
 
 static void uartlog_write(const uint8_t *data, int len)
 {
+	if (__n64cart_gdb_console_hook) {
+		__n64cart_gdb_console_hook(data, len);
+		return;
+	}
+
 	uint8_t prev = 0;
 	for (int i = 0; i < len; i++) {
 		uint8_t c = data[i];
