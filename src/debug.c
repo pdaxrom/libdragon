@@ -21,6 +21,7 @@
 #include "dma.h"
 #include "backtrace.h"
 #include "usb.h"
+#include "n64cart.h"
 #include "utils.h"
 #include "libcart/cart.h"
 #include "interrupt.h"
@@ -74,8 +75,8 @@ static FILE *sdlog_file = NULL;
 static char sdfs_prefix[16];
 static int sdfs_vol_id = -1;
 
-/** @brief debug writer functions (USB, SD, IS64) */
-static void (*debug_writer[3])(const uint8_t *buf, int size) = { 0 };
+/** @brief debug writer functions (USB, IS64/emux, SD, UART) */
+static void (*debug_writer[4])(const uint8_t *buf, int size) = { 0 };
 
 /** @brief internal backtrace printing function */
 void __debug_backtrace(FILE *out, bool skip_exception);
@@ -158,6 +159,21 @@ static void emux_write(const uint8_t *data, int len)
 static void usblog_write(const uint8_t *data, int len)
 {
 	usb_write(DATATYPE_TEXT, data, len);
+}
+
+static void uartlog_write(const uint8_t *data, int len)
+{
+	uint8_t prev = 0;
+	for (int i = 0; i < len; i++) {
+		uint8_t c = data[i];
+		if (c == '\n' && prev != '\r') {
+			if (!n64cart_uart_write_byte('\r'))
+				break;
+		}
+		if (!n64cart_uart_write_byte(c))
+			break;
+		prev = c;
+	}
 }
 
 static void sdlog_write(const uint8_t *data, int len)
@@ -295,10 +311,27 @@ static void hook_init_once(void)
 	}
 }
 
+bool debug_init_uartlog(void)
+{
+	if (sys_bbplayer() || !n64cart_uart_available())
+		return false;
+
+	hook_init_once();
+	debug_writer[3] = uartlog_write;
+	enabled_features |= DEBUG_FEATURE_LOG_UART;
+	return true;
+}
+
 bool debug_init_usblog(void)
 {
-	if (!usb_initialize_once())
+	if (!usb_initialize_once()) {
+		/* Automatic fallback to N64cart UART when running on N64cart */
+		if (debug_init_uartlog()) {
+			enabled_features |= DEBUG_FEATURE_LOG_USB;
+			return true;
+		}
 		return false;
+	}
 
 	hook_init_once();
 	debug_writer[0] = usblog_write;

@@ -121,6 +121,14 @@ extern "C" {
  */
 #define DEBUG_FEATURE_FILE_SD       (1 << 3)
 
+/**
+ * @brief Flag to activate the UART logging channel (N64cart).
+ *
+ * Logging is written to the cartridge UART (115200 8N1) when running on an
+ * N64cart board equipped with UART.
+ */
+#define DEBUG_FEATURE_LOG_UART      (1 << 4)
+
 
 /**
  * @brief Flag to activate all supported debugging features.
@@ -169,6 +177,8 @@ extern "C" {
 	bool debug_init_sdlog(const char *fn, const char *openfmt);
 	/** @brief Initialize SD filesystem */
 	bool debug_init_sdfs(const char *prefix, int npart);
+	/** @brief Initialize N64cart UART logging. */
+	bool debug_init_uartlog(void);
 
 	/** @brief Shutdown SD filesystem. */
 	void debug_close_sdfs(void);
@@ -189,6 +199,8 @@ extern "C" {
 		bool ok = false; 
 		if (features & DEBUG_FEATURE_LOG_USB)
 			ok = debug_init_usblog() || ok;
+		if (features & DEBUG_FEATURE_LOG_UART)
+			ok = debug_init_uartlog() || ok;
 		if (features & DEBUG_FEATURE_LOG_EMU)
 			ok = debug_init_emulog() || ok;
 		if (features & DEBUG_FEATURE_FILE_SD)
@@ -238,6 +250,7 @@ extern "C" {
 	#define debug_init_emulog()        ((void)(false), false)
 	#define debug_init_sdlog(fn,fmt)   ((void)(false), false)
 	#define debug_init_sdfs(prefix,np) ((void)(false), false)
+	#define debug_init_uartlog()       ((void)(false), false)
 	#define debugf(msg, ...)           ({ })
 	#define assertf(expr, msg, ...)    ({ })
 #endif

@@ -10,6 +10,7 @@
 #include "debug.h"
 #include "joybus/joybus_rtc.h"
 #include "libcart/cart.h"
+#include "n64cart.h"
 #include "n64sys.h"
 #include "rtc.h"
 #include "rtc_internal.h"
@@ -115,6 +116,10 @@ static int rtc_set_time( time_t new_time )
     {
         result = bb_rtc_set_time( new_time );
     }
+    else if( rtc_source == RTC_SOURCE_N64CART )
+    {
+        result = n64cart_rtc_set_time( new_time );
+    }
 
     if( result == RTC_ESUCCESS )
     {
@@ -143,6 +148,10 @@ static int rtc_resync_time( void )
     {
         result = bb_rtc_get_time( &new_time );
     }
+    else if( rtc_source == RTC_SOURCE_N64CART )
+    {
+        result = n64cart_rtc_get_time( &new_time );
+    }
 
     if( result == RTC_ESUCCESS )
     {
@@ -168,15 +177,24 @@ static void rtc_init_joybus_read_time_callback( int error, time_t rtc_time )
     }
     else
     {
-        // Don't initialize into a broken state; try to fall-back to DD!
+        // Don't initialize into a broken state; try to fall-back to DD or N64cart!
         // DD RTC should already be synced during rtc_init_async
         if( sys_dd() && rtc_sync_result == RTC_ESUCCESS )
         {
             rtc_source = RTC_SOURCE_DD;
         }
+        else if( n64cart_is_present() )
+        {
+            rtc_source = RTC_SOURCE_N64CART;
+            if( rtc_resync_time() != RTC_ESUCCESS )
+            {
+                rtc_source = RTC_SOURCE_NONE;
+                rtc_sync_result = RTC_ESUCCESS;
+            }
+        }
         else
         {
-            // If DD is unavailable or also broken, fall-back to software RTC
+            // If DD/N64cart are unavailable or broken, fall-back to software RTC
             rtc_source = RTC_SOURCE_NONE;
             rtc_sync_result = RTC_ESUCCESS;
         }
@@ -208,6 +226,15 @@ static void rtc_init_joybus_detecting_callback( bool detected, joybus_rtc_status
     }
     else
     {
+        if( rtc_source == RTC_SOURCE_NONE && n64cart_is_present() )
+        {
+            rtc_source = RTC_SOURCE_N64CART;
+            if( rtc_resync_time() != RTC_ESUCCESS )
+            {
+                rtc_source = RTC_SOURCE_NONE;
+                rtc_sync_result = RTC_ESUCCESS;
+            }
+        }
         rtc_state = RTC_STATE_READY;
     }
 }
@@ -311,6 +338,7 @@ bool rtc_is_source_available( rtc_source_t source )
         case RTC_SOURCE_JOYBUS: return joybus_rtc_detect();
         case RTC_SOURCE_DD: return sys_dd();
         case RTC_SOURCE_BB: return sys_bbplayer();
+        case RTC_SOURCE_N64CART: return n64cart_is_present();
         default: return false;
     }
 }
@@ -336,6 +364,13 @@ rtc_range_t rtc_get_source_supported_range( rtc_source_t source )
         return (rtc_range_t){
             .min = BB_RTC_TIMESTAMP_MIN,
             .max = BB_RTC_TIMESTAMP_MAX,
+        };
+    }
+    if( source == RTC_SOURCE_N64CART )
+    {
+        return (rtc_range_t){
+            .min = N64CART_RTC_TIMESTAMP_MIN,
+            .max = N64CART_RTC_TIMESTAMP_MAX,
         };
     }
     return (rtc_range_t){

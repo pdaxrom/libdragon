@@ -6,6 +6,7 @@
 #include "n64types.h"
 #include "n64sys.h"
 #include "dma.h"
+#include "n64cart.h"
 #include "libcart/cart.h"
 
 #define MI_BASE_REG             0x04300000
@@ -263,6 +264,7 @@ int cart_init(void)
         edx_init,
         ed_init,
         sc_init,
+        n64c_init,
     };
     int i, result;
     /* bbplayer */
@@ -277,7 +279,14 @@ int cart_init(void)
     if (!__cart_dom2) __cart_dom2 = __cart_dom1;
     if (cart_type < 0)
     {
-        for (i = 0; i < CART_MAX; i++)
+        /* Probe N64cart first using a non-destructive read-only ID check so
+         * EverDrive probing (ed_init) never writes into Domain 2 SRAM banks. */
+        if ((result = n64c_init()) >= 0)
+        {
+            cart_type = CART_N64CART;
+            return result;
+        }
+        for (i = 0; i < CART_N64CART; i++)
         {
             if ((result = init[i]()) >= 0)
             {
@@ -298,6 +307,7 @@ int cart_exit(void)
         edx_exit,
         ed_exit,
         sc_exit,
+        n64c_exit,
     };
     if (cart_type < 0) return -1;
     return exit[cart_type]();
@@ -311,6 +321,7 @@ int cart_card_init(void)
         edx_card_init,
         ed_card_init,
         sc_card_init,
+        n64c_card_init,
     };
     if (cart_type < 0) return -1;
     return card_init[cart_type]();
@@ -326,6 +337,7 @@ int cart_card_rd_dram(void *dram, uint32_t lba, uint32_t count)
         edx_card_rd_dram,
         ed_card_rd_dram,
         sc_card_rd_dram,
+        n64c_card_rd_dram,
     };
     if (cart_type < 0) return -1;
     return card_rd_dram[cart_type](dram, lba, count);
@@ -343,6 +355,7 @@ int cart_card_rd_cart(uint32_t cart, uint32_t lba, uint32_t count)
         edx_card_rd_cart,
         ed_card_rd_cart,
         sc_card_rd_cart,
+        n64c_card_rd_cart,
     };
     if (cart_type < 0) return -1;
     return card_rd_cart[cart_type](cart, lba, count);
@@ -358,6 +371,7 @@ int cart_card_wr_dram(const void *dram, uint32_t lba, uint32_t count)
         edx_card_wr_dram,
         ed_card_wr_dram,
         sc_card_wr_dram,
+        n64c_card_wr_dram,
     };
     if (cart_type < 0) return -1;
     return card_wr_dram[cart_type](dram, lba, count);
@@ -373,6 +387,7 @@ int cart_card_wr_cart(uint32_t cart, uint32_t lba, uint32_t count)
         edx_card_wr_cart,
         ed_card_wr_cart,
         sc_card_wr_cart,
+        n64c_card_wr_cart,
     };
     if (cart_type < 0) return -1;
     return card_wr_cart[cart_type](cart, lba, count);
@@ -1807,4 +1822,49 @@ int sc_card_wr_cart(uint32_t cart, uint32_t lba, uint32_t count)
     if (__sc_sync()) CART_ABORT();
     __cart_acs_rel();
     return 0;
+}
+
+int n64c_init(void)
+{
+    return n64cart_is_present() ? 0 : -1;
+}
+
+int n64c_exit(void)
+{
+    return 0;
+}
+
+int n64c_card_init(void)
+{
+    return -1;
+}
+
+int n64c_card_byteswap(int flag)
+{
+    (void)flag;
+    return -1;
+}
+
+int n64c_card_rd_dram(void *dram, uint32_t lba, uint32_t count)
+{
+    (void)dram; (void)lba; (void)count;
+    return -1;
+}
+
+int n64c_card_rd_cart(uint32_t cart, uint32_t lba, uint32_t count)
+{
+    (void)cart; (void)lba; (void)count;
+    return -1;
+}
+
+int n64c_card_wr_dram(const void *dram, uint32_t lba, uint32_t count)
+{
+    (void)dram; (void)lba; (void)count;
+    return -1;
+}
+
+int n64c_card_wr_cart(uint32_t cart, uint32_t lba, uint32_t count)
+{
+    (void)cart; (void)lba; (void)count;
+    return -1;
 }

@@ -79,6 +79,8 @@ typedef enum {
     RTC_SOURCE_DD = 2,
     /** @brief iQue/BBPlayer RTC source */
     RTC_SOURCE_BB = 3,
+    /** @brief N64cart PI-RTC register source */
+    RTC_SOURCE_N64CART = 4,
 } rtc_source_t;
 
 /**

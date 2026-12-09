@@ -512,6 +512,12 @@ static void usb_findcart(void)
         (*(u32*)0xA4400038) = buff;
     #endif
 
+    // Skip probing other flashcarts on N64cart (avoid writing ED/SC64 unlock keys)
+    #ifdef LIBDRAGON
+        if (n64cart_is_present())
+            return;
+    #endif
+
     // Read the cartridge and check if we have a 64Drive.
     if (usb_io_read(D64_REG_MAGIC) == D64_MAGIC)
     {

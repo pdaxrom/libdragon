@@ -9,7 +9,8 @@
 #define CART_EDX        1       /* EverDrive-64 X-series */
 #define CART_ED         2       /* EverDrive-64 V1, V2, V2.5, V3 and ED64+ */
 #define CART_SC         3       /* SummerCart64 */
-#define CART_MAX        4
+#define CART_N64CART    4       /* N64cart (RP2040) */
+#define CART_MAX        5
 
 #ifdef __cplusplus
 extern "C" {
@@ -79,6 +80,16 @@ extern int sc_card_rd_dram(void *dram, uint32_t lba, uint32_t count);
 extern int sc_card_rd_cart(uint32_t cart, uint32_t lba, uint32_t count);
 extern int sc_card_wr_dram(const void *dram, uint32_t lba, uint32_t count);
 extern int sc_card_wr_cart(uint32_t cart, uint32_t lba, uint32_t count);
+
+/* N64cart functions */
+extern int n64c_init(void);
+extern int n64c_exit(void);
+extern int n64c_card_init(void);
+extern int n64c_card_byteswap(int flag);
+extern int n64c_card_rd_dram(void *dram, uint32_t lba, uint32_t count);
+extern int n64c_card_rd_cart(uint32_t cart, uint32_t lba, uint32_t count);
+extern int n64c_card_wr_dram(const void *dram, uint32_t lba, uint32_t count);
+extern int n64c_card_wr_cart(uint32_t cart, uint32_t lba, uint32_t count);
 
 #ifdef __cplusplus
 }

@@ -20,6 +20,7 @@ EXAMPLES += meshviewer
 EXAMPLES += mghello
 EXAMPLES += micro-ui
 EXAMPLES += mixertest
+EXAMPLES += n64carttest
 EXAMPLES += ovldemo
 EXAMPLES += overlays
 EXAMPLES += pixelshader

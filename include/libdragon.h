@@ -119,5 +119,6 @@
 #include "magma_math.h"
 #include "mgfx.h"
 #include "sram.h"
+#include "n64cart.h"
 
 #endif
