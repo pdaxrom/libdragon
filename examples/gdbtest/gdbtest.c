@@ -30,7 +30,10 @@ int main(void)
     printf("N64cart GDB Server Stub Demo\n");
     printf("============================\n\n");
     printf("N64cart detected : %s\n", n64cart_is_present() ? "YES" : "NO");
-    printf("GDB UART stub    : %s (115200 8N1)\n\n", gdb_ok ? "READY" : "UNAVAILABLE");
+    printf("GDB UART stub    : %s (115200 8N1, irq=%s, quiet=%s)\n\n",
+           gdb_ok ? "READY" : "UNAVAILABLE",
+           n64cart_uart_irq_available() ? "CART_INT" : "timer",
+           n64cart_uart_quiet_available() ? "ON" : "OFF");
     printf("Connect from PC:\n");
     printf("  mips64-elf-gdb -ex \"set serial baud 115200\" \\\n");
     printf("    -ex \"target remote <port>\" build/gdbtest.elf\n\n");

@@ -132,6 +132,32 @@ bool n64cart_uart_available(void)
     return (n64cart_get_hw_caps() & N64CART_HW_CAP_UART) != 0;
 }
 
+bool n64cart_uart_quiet_available(void)
+{
+    return (n64cart_get_hw_caps() & N64CART_HW_CAP_UART_QUIET) != 0;
+}
+
+bool n64cart_uart_irq_available(void)
+{
+    return (n64cart_get_hw_caps() & N64CART_HW_CAP_UART_IRQ) != 0;
+}
+
+uint32_t n64cart_uart_get_ctrl(void)
+{
+    if (!n64cart_uart_available())
+        return 0;
+
+    return io_read(N64C_REG_UART_CTRL);
+}
+
+void n64cart_uart_set_ctrl(uint32_t ctrl)
+{
+    if (!n64cart_uart_available())
+        return;
+
+    io_write(N64C_REG_UART_CTRL, ctrl & (N64CART_UART_CTRL_QUIET | N64CART_UART_CTRL_IRQ_EN));
+}
+
 bool n64cart_uart_rx_ready(void)
 {
     if (!n64cart_uart_available())

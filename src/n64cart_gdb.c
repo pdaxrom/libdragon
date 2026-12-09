@@ -70,6 +70,8 @@ typedef struct {
 static bool gdb_inited = false;
 static bool gdb_attached = false;
 static bool gdb_in_stub = false;
+static bool gdb_use_hw_irq = false;
+static bool gdb_use_quiet = false;
 static volatile bool gdb_tx_busy = false;
 static bool gdb_no_ack = false;
 static bool gdb_saw_ctrl_c = false;
@@ -744,22 +746,36 @@ static bool gdb_set_reg(reg_block_t *regs, int regno, uint64_t val)
  * Console output ($O packets) & monitor commands (qRcmd)
  * -------------------------------------------------------------------------- */
 
+static void gdb_irq_arm(bool enable)
+{
+    if (!gdb_use_hw_irq && !gdb_use_quiet)
+        return;
+
+    uint32_t ctrl = gdb_use_quiet ? N64CART_UART_CTRL_QUIET : 0u;
+    if (enable && gdb_use_hw_irq)
+        ctrl |= N64CART_UART_CTRL_IRQ_EN;
+    n64cart_uart_set_ctrl(ctrl);
+}
+
 static void gdb_send_console_output(const uint8_t *data, int len)
 {
     if (!gdb_attached || len <= 0)
         return;
 
     /*
-     * Use a dedicated tx-busy flag (NOT gdb_in_stub) so the UART poller does
-     * not steal '+' ACKs, while still allowing Watch/exception handlers to run
-     * normally if an ISR fires during UART TX. Also disarm WatchLo across UART
-     * TX so adjacent-variable watchpoints cannot stall console output.
+     * Use a dedicated tx-busy flag (NOT gdb_in_stub) so the UART poller/IRQ
+     * does not steal '+' ACKs, while still allowing Watch/exception handlers to
+     * run normally if an ISR fires during UART TX. Also disarm WatchLo across
+     * UART TX so adjacent-variable watchpoints cannot stall console output.
      */
     bool was_tx_busy = gdb_tx_busy;
     gdb_tx_busy = true;
     bool restore_watch = (!was_tx_busy && !gdb_in_stub && gdb_watch.active);
+    bool pause_hw_irq = (!was_tx_busy && !gdb_in_stub && gdb_use_hw_irq && !gdb_no_ack);
     if (restore_watch)
         gdb_hw_watch_apply(false);
+    if (pause_hw_irq)
+        gdb_irq_arm(false);
 
     char obuf[256];
     int off = 0;
@@ -778,6 +794,8 @@ static void gdb_send_console_output(const uint8_t *data, int len)
         off += chunk;
     }
 
+    if (pause_hw_irq && !gdb_in_stub)
+        gdb_irq_arm(true);
     if (restore_watch && !gdb_in_stub && gdb_watch.active)
         gdb_hw_watch_apply(true);
     gdb_tx_busy = was_tx_busy;
@@ -807,7 +825,7 @@ static void gdb_handle_monitor_cmd(const char *hex_cmd)
             if (gdb_sw_bps[i].active) active_bps++;
         }
         snprintf(reply, sizeof(reply),
-                 "N64cart board=%s caps=0x%08lX fw=v%lu.%02lu(%07lx) ram=%luMB sw_bp=%d/%d watch=%s\n",
+                 "N64cart board=%s caps=0x%08lX fw=v%lu.%02lu(%07lx) ram=%luMB sw_bp=%d/%d watch=%s irq=%s quiet=%s\n",
                  n64cart_get_board_name(n64cart_get_board()),
                  (unsigned long)caps,
                  (unsigned long)((fw_ver >> 8) & 0xFFu),
@@ -815,7 +833,9 @@ static void gdb_handle_monitor_cmd(const char *hex_cmd)
                  (unsigned long)fw_hash,
                  (unsigned long)(get_memory_size() / (1024u * 1024u)),
                  active_bps, GDB_MAX_BREAKPOINTS,
-                 gdb_watch.active ? "on" : "off");
+                 gdb_watch.active ? "on" : "off",
+                 gdb_use_hw_irq ? "cart_int" : "timer",
+                 gdb_use_quiet ? "on" : "off");
     } else if (strncmp(cmd, "led ", 4) == 0) {
         const char *p = cmd + 4;
         uint32_t val = (uint32_t)parse_hex_u64(&p);
@@ -989,8 +1009,10 @@ static void gdb_enter_loop(reg_block_t *regs, uint8_t sig, bool is_watch_hit, bo
         return;
     gdb_in_stub = true;
 
-    /* Disarm hardware watchpoint while inside the stub so GDB peeks/pokes never self-trigger */
+    /* Disarm hardware watchpoint and UART IRQ while inside the stub */
     gdb_hw_watch_apply(false);
+    if (gdb_use_hw_irq)
+        gdb_irq_arm(false);
 
     /* Clear temporary step breakpoints and restore IE masked across single-step */
     gdb_clear_all_step_bps();
@@ -1011,6 +1033,8 @@ static void gdb_enter_loop(reg_block_t *regs, uint8_t sig, bool is_watch_hit, bo
         /* We only stepped 1 instruction internally to re-arm a Z0 breakpoint or skip a neighbor Watch */
         gdb_rearm_continue = false;
         gdb_hw_watch_apply(true);
+        if (gdb_use_hw_irq)
+            gdb_irq_arm(true);
         gdb_in_stub = false;
         return;
     }
@@ -1308,6 +1332,8 @@ static void gdb_enter_loop(reg_block_t *regs, uint8_t sig, bool is_watch_hit, bo
             }
             gdb_prepare_resume(regs, step);
             gdb_restore_timers(saved_count, step);
+            if (!step && gdb_use_hw_irq)
+                gdb_irq_arm(true);
             gdb_in_stub = false;
             return;
         }
@@ -1328,6 +1354,8 @@ static void gdb_enter_loop(reg_block_t *regs, uint8_t sig, bool is_watch_hit, bo
                     gdb_saw_ctrl_c = false;
                     gdb_prepare_resume(regs, step);
                     gdb_restore_timers(saved_count, step);
+                    if (!step && gdb_use_hw_irq)
+                        gdb_irq_arm(true);
                     gdb_in_stub = false;
                     return;
                 }
@@ -1381,6 +1409,8 @@ static void gdb_enter_loop(reg_block_t *regs, uint8_t sig, bool is_watch_hit, bo
             gdb_hw_watch_apply(false);
             gdb_send_str("OK");
             gdb_restore_timers(saved_count, false);
+            if (gdb_use_hw_irq)
+                gdb_irq_arm(true);
             gdb_attached = false;
             gdb_no_ack = false;
             gdb_saw_ctrl_c = false;
@@ -1394,6 +1424,8 @@ static void gdb_enter_loop(reg_block_t *regs, uint8_t sig, bool is_watch_hit, bo
             gdb_watch_pending_report = false;
             gdb_hw_watch_apply(false);
             gdb_restore_timers(saved_count, false);
+            if (gdb_use_hw_irq)
+                gdb_irq_arm(true);
             gdb_attached = false;
             gdb_no_ack = false;
             gdb_saw_ctrl_c = false;
@@ -1446,6 +1478,40 @@ static void gdb_async_irq_entry(reg_block_t *regs)
     bool from_pkt = gdb_async_from_pkt;
     gdb_async_from_pkt = false;
     gdb_enter_loop(regs, GDB_SIG_INT, false, from_pkt);
+}
+
+static void gdb_cart_irq_cb(void)
+{
+    if (!gdb_inited || !gdb_use_hw_irq)
+        return;
+
+    uint32_t ctrl = n64cart_uart_get_ctrl();
+    if (!(ctrl & N64CART_UART_CTRL_IRQ_PEND))
+        return; /* Shared CART_INT (e.g., USB) — not ours */
+
+    /* Immediately deassert N64_INT and disarm UART IRQ while servicing */
+    gdb_irq_arm(false);
+
+    if (gdb_in_stub || gdb_tx_busy)
+        return;
+
+    while (n64cart_uart_rx_ready()) {
+        int c = n64cart_uart_read_byte();
+        if (c == 0x03) {
+            gdb_async_from_pkt = false;
+            __n64cart_gdb_async_break = 1;
+            return;
+        }
+        if (c == '$') {
+            gdb_pending_char = '$';
+            gdb_async_from_pkt = true;
+            __n64cart_gdb_async_break = 1;
+            return;
+        }
+    }
+
+    /* Non-GDB byte drained — re-arm hardware RX IRQ */
+    gdb_irq_arm(true);
 }
 
 static void gdb_uart_poll_cb(int ovfl)
@@ -1504,8 +1570,13 @@ bool n64cart_gdb_init(bool wait_for_attach)
     gdb_step_was_mtc0_sr = false;
     gdb_step_saved_ie = 0;
     gdb_rearm_sw_bp_idx = -1;
+    gdb_use_hw_irq = n64cart_uart_irq_available();
+    gdb_use_quiet = n64cart_uart_quiet_available();
 
-    /* Flush any stale bytes from UART RX FIFO before arming poller */
+    /* Silence RP2040 firmware stdio prints on UART before flushing RX FIFO */
+    gdb_irq_arm(false);
+
+    /* Flush any stale bytes from UART RX FIFO before arming IRQ / poller */
     while (n64cart_uart_rx_ready()) {
         (void)n64cart_uart_read_byte();
     }
@@ -1518,9 +1589,18 @@ bool n64cart_gdb_init(bool wait_for_attach)
     __n64cart_gdb_console_hook = gdb_send_console_output;
     (void)debug_init_uartlog();
 
-    timer_init();
-    gdb_poll_timer = new_timer(TIMER_TICKS(GDB_POLL_INTERVAL_US), TF_CONTINUOUS, gdb_uart_poll_cb);
     gdb_inited = true;
+
+    if (gdb_use_hw_irq) {
+        register_CART_handler(gdb_cart_irq_cb);
+        set_CART_interrupt(1);
+        if (!wait_for_attach) {
+            gdb_irq_arm(true);
+        }
+    } else {
+        timer_init();
+        gdb_poll_timer = new_timer(TIMER_TICKS(GDB_POLL_INTERVAL_US), TF_CONTINUOUS, gdb_uart_poll_cb);
+    }
 
     if (wait_for_attach) {
         n64cart_gdb_breakpoint();
@@ -1554,6 +1634,14 @@ void n64cart_gdb_close(void)
 
     disable_interrupts();
     gdb_inited = false;
+    if (gdb_use_hw_irq || gdb_use_quiet) {
+        n64cart_uart_set_ctrl(0u);
+    }
+    if (gdb_use_hw_irq) {
+        unregister_CART_handler(gdb_cart_irq_cb);
+    }
+    gdb_use_hw_irq = false;
+    gdb_use_quiet = false;
     __n64cart_gdb_async_break = 0;
     __n64cart_gdb_async_handler = NULL;
     __n64cart_gdb_console_hook = NULL;
@@ -1567,8 +1655,8 @@ void n64cart_gdb_close(void)
     if (gdb_poll_timer) {
         delete_timer(gdb_poll_timer);
         gdb_poll_timer = NULL;
+        timer_close();
     }
-    timer_close();
     gdb_attached = false;
     gdb_no_ack = false;
 }

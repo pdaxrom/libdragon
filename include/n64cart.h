@@ -45,6 +45,15 @@ typedef enum {
 #define N64CART_HW_CAP_SI_EEPROM_RTC 0x00002000u
 #define N64CART_HW_CAP_SRAM_256K     0x00004000u
 #define N64CART_HW_CAP_CIC_AUTO      0x00008000u
+#define N64CART_HW_CAP_UART_QUIET    0x00010000u
+#define N64CART_HW_CAP_UART_IRQ      0x00020000u
+
+/** @brief Bit flags for the N64cart UART_CTRL register (0x1FD01000). */
+#define N64CART_UART_CTRL_RX_AVAIL   0x0001u ///< RX FIFO not empty (RO)
+#define N64CART_UART_CTRL_TX_FREE    0x0002u ///< TX FIFO not full (RO)
+#define N64CART_UART_CTRL_QUIET      0x0100u ///< Suppress RP2040 firmware stdio on UART (RW)
+#define N64CART_UART_CTRL_IRQ_EN     0x0200u ///< Route UART RX arrival to CART_INT (RW)
+#define N64CART_UART_CTRL_IRQ_PEND   0x8000u ///< UART RX interrupt pending on CART_INT (RO)
 
 /** @brief PI-RTC minimum supported timestamp (1970-01-01 00:00:00 UTC). */
 #define N64CART_RTC_TIMESTAMP_MIN    0
@@ -127,6 +136,30 @@ bool n64cart_led_set(uint32_t value);
  */
 LIBDRAGON_PREVIEW_API
 bool n64cart_uart_available(void);
+
+/**
+ * @brief Check whether firmware supports UART quiet mode (#N64CART_UART_CTRL_QUIET).
+ */
+LIBDRAGON_PREVIEW_API
+bool n64cart_uart_quiet_available(void);
+
+/**
+ * @brief Check whether firmware supports hardware UART RX -> CART_INT (#N64CART_UART_CTRL_IRQ_EN).
+ */
+LIBDRAGON_PREVIEW_API
+bool n64cart_uart_irq_available(void);
+
+/**
+ * @brief Read the N64cart UART_CTRL register (0x1FD01000).
+ */
+LIBDRAGON_PREVIEW_API
+uint32_t n64cart_uart_get_ctrl(void);
+
+/**
+ * @brief Write control bits (#N64CART_UART_CTRL_QUIET, #N64CART_UART_CTRL_IRQ_EN) to UART_CTRL.
+ */
+LIBDRAGON_PREVIEW_API
+void n64cart_uart_set_ctrl(uint32_t ctrl);
 
 /**
  * @brief Check whether at least one byte is waiting in the UART receive FIFO.
@@ -253,9 +286,11 @@ int n64cart_romfs_rmdir(const char *path);
 /**
  * @brief Initialize the N64cart GDB Remote Serial Protocol (RSP) stub over UART.
  *
- * Registers an exception handler and a lightweight 50 Hz UART RX poller for
- * asynchronous Ctrl+C / late attach. When a GDB client is attached, libdragon
- * debugf()/stderr output is encapsulated as GDB console ($O) packets.
+ * Registers an exception handler and enables UART quiet mode + hardware RX
+ * CART_INT wakeup when supported by firmware (falling back automatically to a
+ * 500 Hz CP0 timer poller on older firmware or boards without N64_INT). When a
+ * GDB client is attached, libdragon debugf()/stderr output is encapsulated as
+ * GDB console ($O) packets.
  *
  * Connect from host with:
  *   mips64-elf-gdb -ex "set serial baud 115200" -ex "target remote /dev/cu.usbserial-..." your.elf
