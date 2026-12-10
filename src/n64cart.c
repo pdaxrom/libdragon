@@ -10,23 +10,25 @@
 #include "rtc.h"
 #include "timer.h"
 
-#define N64C_REG_UART_CTRL      0x1FD01000u
-#define N64C_REG_UART_RXTX      0x1FD01004u
-#define N64C_REG_LED_CTRL       0x1FD01008u
-#define N64C_REG_FW_SIZE        0x1FD01018u
-#define N64C_REG_RTC            0x1FD01024u
-#define N64C_REG_FW_VER         0x1FD01028u
-#define N64C_REG_FW_HASH        0x1FD0102Cu
-#define N64C_REG_ID             0x1FD01030u
-#define N64C_REG_HW_CAPS        0x1FD01034u
+/// @cond
+#define N64C_REG_UART_CTRL      0x1FD01000
+#define N64C_REG_UART_RXTX      0x1FD01004
+#define N64C_REG_LED_CTRL       0x1FD01008
+#define N64C_REG_FW_SIZE        0x1FD01018
+#define N64C_REG_RTC            0x1FD01024
+#define N64C_REG_FW_VER         0x1FD01028
+#define N64C_REG_FW_HASH        0x1FD0102C
+#define N64C_REG_ID             0x1FD01030
+#define N64C_REG_HW_CAPS        0x1FD01034
 
-#define N64C_ID_MAGIC           0x4E363443u /* "N64C" */
+#define N64C_ID_MAGIC           0x4E363443 /* "N64C" */
 
-#define N64C_UART_RX_AVAIL      0x01u
-#define N64C_UART_TX_FREE       0x02u
+#define N64C_UART_RX_AVAIL      0x01
+#define N64C_UART_TX_FREE       0x02
 
 /* Timeout waiting for UART TX FIFO space (10 ms is ~115 bytes at 115200 bps) */
 #define N64C_UART_TX_TIMEOUT_MS 10
+/// @endcond
 
 static bool n64c_probed = false;
 static bool n64c_present = false;
@@ -47,7 +49,7 @@ static void n64c_probe_once(void)
         return;
 
     uint32_t caps = io_read(N64C_REG_HW_CAPS);
-    if (caps == 0xdeadbeefu)
+    if (caps == 0xDEADBEEF)
         return;
 
     n64c_hw_caps = caps;
@@ -91,7 +93,7 @@ uint32_t n64cart_get_fw_version(void)
         return 0;
 
     uint32_t v = io_read(N64C_REG_FW_VER);
-    if (v == 0xdeadbeefu || v > 0xFFFFu)
+    if (v == 0xDEADBEEF || v > 0xFFFF)
         return 0;
     return v;
 }
@@ -102,7 +104,7 @@ uint32_t n64cart_get_fw_hash(void)
         return 0;
 
     uint32_t h = io_read(N64C_REG_FW_HASH);
-    if (h == 0xdeadbeefu)
+    if (h == 0xDEADBEEF)
         return 0;
     return h;
 }
@@ -113,7 +115,7 @@ uint32_t n64cart_get_fw_size(void)
         return 0;
 
     uint32_t sz = io_read(N64C_REG_FW_SIZE);
-    if (sz == 0xdeadbeefu)
+    if (sz == 0xDEADBEEF)
         return 0;
     return sz;
 }
@@ -171,7 +173,7 @@ int n64cart_uart_read_byte(void)
     if (!n64cart_uart_rx_ready())
         return -1;
 
-    return (int)(io_read(N64C_REG_UART_RXTX) & 0xFFu);
+    return (int)(io_read(N64C_REG_UART_RXTX) & 0xFF);
 }
 
 bool n64cart_uart_write_byte(uint8_t byte)

@@ -3,16 +3,16 @@
 #include <libdragon.h>
 
 static volatile uint32_t g_counter = 0;
-static volatile uint32_t g_watch_target = 0x12345678u;
+static volatile uint32_t g_watch_target = 0x12345678;
 
 __attribute__((noinline))
 static uint32_t step_demo_compute(uint32_t x)
 {
-    uint32_t a = x * 3u + 1u;
-    if ((a & 1u) == 0) {
+    uint32_t a = x * 3 + 1;
+    if ((a & 1) == 0) {
         a >>= 1;
     } else {
-        a += 7u;
+        a += 7;
     }
     return a;
 }
@@ -43,7 +43,7 @@ int main(void)
     printf("Or press Ctrl+C / attach from GDB at any time!\n");
     console_render();
 
-    uint32_t last_shown = 0xFFFFFFFFu;
+    uint32_t last_shown = 0xFFFFFFFF;
     for (;;) {
         g_counter++;
         uint32_t val = step_demo_compute(g_counter);
@@ -63,8 +63,8 @@ int main(void)
                    g_counter, n64cart_gdb_is_attached() ? 1 : 0);
         }
 
-        if ((g_counter / 30u) != last_shown) {
-            last_shown = g_counter / 30u;
+        if ((g_counter / 30) != last_shown) {
+            last_shown = g_counter / 30;
             printf("\rCounter: %8" PRIu32 "  Watch: 0x%08" PRIX32 "  GDB: %s   ",
                    g_counter, g_watch_target,
                    n64cart_gdb_is_attached() ? "ATTACHED" : "waiting ");

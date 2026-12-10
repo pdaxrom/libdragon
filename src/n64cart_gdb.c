@@ -24,6 +24,7 @@
  * Configuration & constants
  * -------------------------------------------------------------------------- */
 
+/// @cond
 #define GDB_BUF_SIZE            2048
 #define GDB_MAX_BREAKPOINTS     32
 #define GDB_MAX_STEP_BPS        2
@@ -31,9 +32,9 @@
 #define GDB_POLL_INTERVAL_US    2000  /* 500 Hz poll (<24 B @ 115200, fits 32 B RX FIFO) */
 
 /* MIPS BREAK instructions distinguished by immediate code [25:16] (gas `break N`) */
-#define MIPS_BREAK_SW           0x0000000Du /* break 0: GDB Z0 breakpoint */
-#define MIPS_BREAK_MANUAL       0x0001000Du /* break 1: n64cart_gdb_breakpoint() */
-#define MIPS_BREAK_STEP         0x0002000Du /* break 2: internal single-step */
+#define MIPS_BREAK_SW           0x0000000D /* break 0: GDB Z0 breakpoint */
+#define MIPS_BREAK_MANUAL       0x0001000D /* break 1: n64cart_gdb_breakpoint() */
+#define MIPS_BREAK_STEP         0x0002000D /* break 2: internal single-step */
 
 /* POSIX signal numbers used by GDB RSP */
 #define GDB_SIG_INT             2
@@ -42,6 +43,7 @@
 #define GDB_SIG_FPE             8
 #define GDB_SIG_BUS             10
 #define GDB_SIG_SEGV            11
+/// @endcond
 
 /* Defined in inthandler.S */
 extern void (*__n64cart_gdb_async_handler)(reg_block_t *regs);
@@ -132,7 +134,7 @@ static uint64_t parse_hex_u64(const char **p)
 static char *append_hex_u64_be(char *dst, uint64_t val)
 {
     for (int i = 60; i >= 0; i -= 4) {
-        *dst++ = hex_chars[(val >> i) & 0xFu];
+        *dst++ = hex_chars[(val >> i) & 0xF];
     }
     return dst;
 }
@@ -191,8 +193,8 @@ static void gdb_send_packet(const char *data, size_t len)
             gdb_uart_putc_reliable((uint8_t)data[i]);
         }
         gdb_uart_putc_reliable('#');
-        gdb_uart_putc_reliable((uint8_t)hex_chars[(csum >> 4) & 0xFu]);
-        gdb_uart_putc_reliable((uint8_t)hex_chars[csum & 0xFu]);
+        gdb_uart_putc_reliable((uint8_t)hex_chars[(csum >> 4) & 0xF]);
+        gdb_uart_putc_reliable((uint8_t)hex_chars[csum & 0xF]);
 
         if (gdb_no_ack)
             return;
@@ -250,7 +252,7 @@ static int gdb_recv_packet(char *buf, size_t cap)
             if (c == '}') {
                 uint8_t esc = gdb_uart_getc_blocking();
                 csum = (uint8_t)(csum + esc);
-                c = (uint8_t)(esc ^ 0x20u);
+                c = (uint8_t)(esc ^ 0x20);
             }
             if (len + 1 < cap) {
                 buf[len++] = (char)c;
@@ -281,27 +283,27 @@ static int gdb_recv_packet(char *buf, size_t cap)
 
 static bool gdb_is_rdram_kseg0(uint32_t addr, uint32_t len)
 {
-    uint32_t ram_end = 0x80000000u + (uint32_t)get_memory_size();
-    return addr >= 0x80000000u && addr < ram_end && len <= (ram_end - addr);
+    uint32_t ram_end = 0x80000000 + (uint32_t)get_memory_size();
+    return addr >= 0x80000000 && addr < ram_end && len <= (ram_end - addr);
 }
 
 static bool gdb_is_rdram_kseg1(uint32_t addr, uint32_t len)
 {
-    uint32_t ram_end = 0xA0000000u + (uint32_t)get_memory_size();
-    return addr >= 0xA0000000u && addr < ram_end && len <= (ram_end - addr);
+    uint32_t ram_end = 0xA0000000 + (uint32_t)get_memory_size();
+    return addr >= 0xA0000000 && addr < ram_end && len <= (ram_end - addr);
 }
 
 static bool gdb_is_mmio_or_rom(uint32_t addr, uint32_t len)
 {
     if (len == 0)
         return true;
-    if (addr < 0xA4000000u || addr >= 0xC0000000u)
+    if (addr < 0xA4000000 || addr >= 0xC0000000)
         return false;
-    if (len > (0xC0000000u - addr))
+    if (len > (0xC0000000 - addr))
         return false;
     /* Do not read/write our own UART FIFO registers from GDB memory dumps */
     uint32_t end = addr + len;
-    if (addr < 0xBFD01008u && end > 0xBFD01000u)
+    if (addr < 0xBFD01008 && end > 0xBFD01000)
         return false;
     return true;
 }
@@ -393,8 +395,8 @@ static void gdb_flush_code_word(uint32_t addr)
 static void gdb_flush_code_range(uint32_t addr, uint32_t len)
 {
     if (len > 0 && gdb_is_rdram_kseg0(addr, len)) {
-        uint32_t start = addr & ~15u;
-        uint32_t end = (addr + len + 15u) & ~15u;
+        uint32_t start = addr & ~15;
+        uint32_t end = (addr + len + 15) & ~15;
         data_cache_hit_writeback((void *)start, end - start);
         inst_cache_hit_invalidate((void *)start, end - start);
     }
@@ -415,18 +417,18 @@ static int gdb_find_sw_bp(uint32_t addr)
 
 static bool gdb_get_masked_byte(uint32_t addr, uint8_t *out)
 {
-    uint32_t word_addr = addr & ~3u;
-    uint32_t shift = (3u - (addr & 3u)) * 8u;
+    uint32_t word_addr = addr & ~3;
+    uint32_t shift = (3 - (addr & 3)) * 8;
 
     for (int i = 0; i < GDB_MAX_STEP_BPS; i++) {
         if (gdb_step_bps[i].active && gdb_step_bps[i].addr == word_addr) {
-            *out = (uint8_t)((gdb_step_bps[i].orig_insn >> shift) & 0xFFu);
+            *out = (uint8_t)((gdb_step_bps[i].orig_insn >> shift) & 0xFF);
             return true;
         }
     }
     for (int i = 0; i < GDB_MAX_BREAKPOINTS; i++) {
         if (gdb_sw_bps[i].active && gdb_sw_bps[i].addr == word_addr) {
-            *out = (uint8_t)((gdb_sw_bps[i].orig_insn >> shift) & 0xFFu);
+            *out = (uint8_t)((gdb_sw_bps[i].orig_insn >> shift) & 0xFF);
             return true;
         }
     }
@@ -435,7 +437,7 @@ static bool gdb_get_masked_byte(uint32_t addr, uint8_t *out)
 
 static bool gdb_read_orig_insn(uint32_t addr, uint32_t *out)
 {
-    if ((addr & 3u) != 0)
+    if ((addr & 3) != 0)
         return false;
 
     for (int i = 0; i < GDB_MAX_STEP_BPS; i++) {
@@ -457,7 +459,7 @@ static bool gdb_read_orig_insn(uint32_t addr, uint32_t *out)
 
 static bool gdb_set_sw_bp(uint32_t addr)
 {
-    if ((addr & 3u) != 0 || !gdb_is_rdram_kseg0(addr, 4))
+    if ((addr & 3) != 0 || !gdb_is_rdram_kseg0(addr, 4))
         return false;
 
     if (gdb_find_sw_bp(addr) >= 0)
@@ -526,10 +528,10 @@ static void gdb_hw_watch_apply(bool enable)
     asm volatile("mtc0 %0, $19; nop; nop" :: "r"(hi));
     if (enable && gdb_watch.active) {
         uint32_t bits = 0;
-        if (gdb_watch.type == 2) bits = 1u;      /* W */
-        else if (gdb_watch.type == 3) bits = 2u; /* R */
-        else bits = 3u;                          /* R|W */
-        uint32_t lo = (gdb_watch.phys_addr & ~7u) | bits;
+        if (gdb_watch.type == 2) bits = 1;      /* W */
+        else if (gdb_watch.type == 3) bits = 2; /* R */
+        else bits = 3;                          /* R|W */
+        uint32_t lo = (gdb_watch.phys_addr & ~7) | bits;
         asm volatile("mtc0 %0, $18; nop; nop" :: "r"(lo));
     } else {
         uint32_t lo = 0;
@@ -545,50 +547,50 @@ static void gdb_hw_watch_apply(bool enable)
  */
 static bool gdb_watch_matches_insn(const reg_block_t *regs)
 {
-    uint32_t pc = (regs->cr & C0_CAUSE_BD) ? (regs->epc + 4u) : regs->epc;
+    uint32_t pc = (regs->cr & C0_CAUSE_BD) ? (regs->epc + 4) : regs->epc;
     uint32_t insn = 0;
     if (!gdb_read_orig_insn(pc, &insn))
         return true;
 
-    uint32_t op = (insn >> 26) & 0x3Fu;
+    uint32_t op = (insn >> 26) & 0x3F;
     uint32_t width = 0;
     switch (op) {
     case 0x20: /* LB */  case 0x24: /* LBU */ case 0x28: /* SB */
-        width = 1u; break;
+        width = 1; break;
     case 0x21: /* LH */  case 0x25: /* LHU */ case 0x29: /* SH */
-        width = 2u; break;
+        width = 2; break;
     case 0x22: /* LWL */ case 0x23: /* LW */  case 0x26: /* LWR */ case 0x27: /* LWU */
     case 0x2A: /* SWL */ case 0x2B: /* SW */  case 0x2E: /* SWR */
     case 0x30: /* LL */  case 0x31: /* LWC1 */ case 0x38: /* SC */ case 0x39: /* SWC1 */
-        width = 4u; break;
+        width = 4; break;
     case 0x1A: /* LDL */ case 0x1B: /* LDR */
     case 0x2C: /* SDL */ case 0x2D: /* SDR */
     case 0x34: /* LLD */ case 0x35: /* LDC1 */ case 0x37: /* LD */
     case 0x3C: /* SCD */ case 0x3D: /* SDC1 */ case 0x3F: /* SD */
-        width = 8u; break;
+        width = 8; break;
     default:
         return true;
     }
 
-    uint32_t base = (insn >> 21) & 0x1Fu;
-    int32_t off = (int32_t)(int16_t)(insn & 0xFFFFu);
+    uint32_t base = (insn >> 21) & 0x1F;
+    int32_t off = (int32_t)(int16_t)(insn & 0xFFFF);
     uint32_t eff = (uint32_t)regs->gpr[base] + (uint32_t)off;
 
     if (op == 0x22 || op == 0x26 || op == 0x2A || op == 0x2E)
-        eff &= ~3u;
+        eff &= ~3;
     else if (op == 0x1A || op == 0x1B || op == 0x2C || op == 0x2D)
-        eff &= ~7u;
+        eff &= ~7;
 
-    uint32_t eff_phys = eff & 0x1FFFFFFFu;
+    uint32_t eff_phys = eff & 0x1FFFFFFF;
     uint32_t w_phys = gdb_watch.phys_addr;
-    uint32_t w_len = gdb_watch.len ? gdb_watch.len : 4u;
+    uint32_t w_len = gdb_watch.len ? gdb_watch.len : 4;
 
     return (eff_phys < (w_phys + w_len)) && ((eff_phys + width) > w_phys);
 }
 
 static bool gdb_add_step_bp(uint32_t addr, uint32_t cur_epc)
 {
-    if ((addr & 3u) != 0 || !gdb_is_rdram_kseg0(addr, 4))
+    if ((addr & 3) != 0 || !gdb_is_rdram_kseg0(addr, 4))
         return false;
 
     /* Avoid overwriting cur_epc while stepping over a temporarily restored Z0 BP */
@@ -628,30 +630,30 @@ static bool gdb_arm_single_step(reg_block_t *regs)
     uint32_t epc = regs->epc;
     uint32_t insn = 0;
     if (!gdb_read_orig_insn(epc, &insn)) {
-        return gdb_add_step_bp(epc + 4u, epc);
+        return gdb_add_step_bp(epc + 4, epc);
     }
 
-    uint32_t op = (insn >> 26) & 0x3Fu;
-    uint32_t target = epc + 4u;
+    uint32_t op = (insn >> 26) & 0x3F;
+    uint32_t target = epc + 4;
     bool has_branch = false;
     bool conditional = false;
 
     switch (op) {
     case 0: { /* SPECIAL: JR (8), JALR (9) */
-        uint32_t funct = insn & 0x3Fu;
-        if (funct == 8u || funct == 9u) {
-            uint32_t rs = (insn >> 21) & 0x1Fu;
+        uint32_t funct = insn & 0x3F;
+        if (funct == 8 || funct == 9) {
+            uint32_t rs = (insn >> 21) & 0x1F;
             target = (uint32_t)regs->gpr[rs];
             has_branch = true;
         }
         break;
     }
     case 1: { /* REGIMM: BLTZ/BGEZ/BLTZL/BGEZL/BLTZAL/BGEZAL/BLTZALL/BGEZALL */
-        uint32_t rt = (insn >> 16) & 0x1Fu;
-        if (rt == 0u || rt == 1u || rt == 2u || rt == 3u ||
-                rt == 16u || rt == 17u || rt == 18u || rt == 19u) {
-            int32_t off = (int32_t)(int16_t)(insn & 0xFFFFu) << 2;
-            target = (uint32_t)((int32_t)(epc + 4u) + off);
+        uint32_t rt = (insn >> 16) & 0x1F;
+        if (rt == 0 || rt == 1 || rt == 2 || rt == 3 ||
+                rt == 16 || rt == 17 || rt == 18 || rt == 19) {
+            int32_t off = (int32_t)(int16_t)(insn & 0xFFFF) << 2;
+            target = (uint32_t)((int32_t)(epc + 4) + off);
             has_branch = true;
             conditional = true;
         }
@@ -659,7 +661,7 @@ static bool gdb_arm_single_step(reg_block_t *regs)
     }
     case 2: /* J */
     case 3: /* JAL */
-        target = ((epc + 4u) & 0xF0000000u) | ((insn & 0x03FFFFFFu) << 2);
+        target = ((epc + 4) & 0xF0000000) | ((insn & 0x03FFFFFF) << 2);
         has_branch = true;
         break;
     case 4:  /* BEQ */
@@ -670,16 +672,16 @@ static bool gdb_arm_single_step(reg_block_t *regs)
     case 21: /* BNEL */
     case 22: /* BLEZL */
     case 23: /* BGTZL */ {
-        int32_t off = (int32_t)(int16_t)(insn & 0xFFFFu) << 2;
-        target = (uint32_t)((int32_t)(epc + 4u) + off);
+        int32_t off = (int32_t)(int16_t)(insn & 0xFFFF) << 2;
+        target = (uint32_t)((int32_t)(epc + 4) + off);
         has_branch = true;
         conditional = true;
         break;
     }
     case 17: /* COP1: BC1F/BC1T/BC1FL/BC1TL (rs == 8) */
-        if (((insn >> 21) & 0x1Fu) == 8u) {
-            int32_t off = (int32_t)(int16_t)(insn & 0xFFFFu) << 2;
-            target = (uint32_t)((int32_t)(epc + 4u) + off);
+        if (((insn >> 21) & 0x1F) == 8) {
+            int32_t off = (int32_t)(int16_t)(insn & 0xFFFF) << 2;
+            target = (uint32_t)((int32_t)(epc + 4) + off);
             has_branch = true;
             conditional = true;
         }
@@ -689,9 +691,9 @@ static bool gdb_arm_single_step(reg_block_t *regs)
     }
 
     if (!has_branch) {
-        return gdb_add_step_bp(epc + 4u, epc);
+        return gdb_add_step_bp(epc + 4, epc);
     } else if (conditional) {
-        uint32_t fallthrough = epc + 8u;
+        uint32_t fallthrough = epc + 8;
         bool ok1 = gdb_add_step_bp(target, epc);
         bool ok2 = (fallthrough != target) ? gdb_add_step_bp(fallthrough, epc) : ok1;
         return ok1 || ok2;
@@ -751,7 +753,7 @@ static void gdb_irq_arm(bool enable)
     if (!gdb_use_hw_irq && !gdb_use_quiet)
         return;
 
-    uint32_t ctrl = gdb_use_quiet ? N64CART_UART_CTRL_QUIET : 0u;
+    uint32_t ctrl = gdb_use_quiet ? N64CART_UART_CTRL_QUIET : 0;
     if (enable && gdb_use_hw_irq)
         ctrl |= N64CART_UART_CTRL_IRQ_EN;
     n64cart_uart_set_ctrl(ctrl);
@@ -787,8 +789,8 @@ static void gdb_send_console_output(const uint8_t *data, int len)
         char *p = obuf + 1;
         for (int i = 0; i < chunk; i++) {
             uint8_t b = data[off + i];
-            *p++ = hex_chars[(b >> 4) & 0xFu];
-            *p++ = hex_chars[b & 0xFu];
+            *p++ = hex_chars[(b >> 4) & 0xF];
+            *p++ = hex_chars[b & 0xF];
         }
         gdb_send_packet(obuf, (size_t)(p - obuf));
         off += chunk;
@@ -828,10 +830,10 @@ static void gdb_handle_monitor_cmd(const char *hex_cmd)
                  "N64cart board=%s caps=0x%08lX fw=v%lu.%02lu(%07lx) ram=%luMB sw_bp=%d/%d watch=%s irq=%s quiet=%s\n",
                  n64cart_get_board_name(n64cart_get_board()),
                  (unsigned long)caps,
-                 (unsigned long)((fw_ver >> 8) & 0xFFu),
-                 (unsigned long)(fw_ver & 0xFFu),
+                 (unsigned long)((fw_ver >> 8) & 0xFF),
+                 (unsigned long)(fw_ver & 0xFF),
                  (unsigned long)fw_hash,
-                 (unsigned long)(get_memory_size() / (1024u * 1024u)),
+                 (unsigned long)get_memory_size() / (1024 * 1024),
                  active_bps, GDB_MAX_BREAKPOINTS,
                  gdb_watch.active ? "on" : "off",
                  gdb_use_hw_irq ? "cart_int" : "timer",
@@ -852,8 +854,8 @@ static void gdb_handle_monitor_cmd(const char *hex_cmd)
     char *dst = gdb_tx_buf;
     for (size_t i = 0; reply[i] && (size_t)(dst - gdb_tx_buf) + 2 < sizeof(gdb_tx_buf); i++) {
         uint8_t b = (uint8_t)reply[i];
-        *dst++ = hex_chars[(b >> 4) & 0xFu];
-        *dst++ = hex_chars[b & 0xFu];
+        *dst++ = hex_chars[(b >> 4) & 0xF];
+        *dst++ = hex_chars[b & 0xF];
     }
     *dst = '\0';
     gdb_send_packet(gdb_tx_buf, (size_t)(dst - gdb_tx_buf));
@@ -912,7 +914,7 @@ static void gdb_send_stop_reply(uint8_t sig, bool is_watch_hit, bool is_sw_bp_hi
 static bool gdb_is_mtc0_sr(uint32_t insn)
 {
     /* COP0 (0x10), MT (0x04), rd = 12 (C0_SR) */
-    return (insn & 0xFFE0F800u) == 0x40806000u;
+    return (insn & 0xFFE0F800) == 0x40806000;
 }
 
 static void gdb_mask_ie_for_step(reg_block_t *regs)
@@ -922,7 +924,7 @@ static void gdb_mask_ie_for_step(reg_block_t *regs)
     if (gdb_read_orig_insn(regs->epc, &insn) && gdb_is_mtc0_sr(insn))
         modifies_sr = true;
     /* Also check branch delay slot when stepping a branch */
-    if (!modifies_sr && gdb_read_orig_insn(regs->epc + 4u, &insn) && gdb_is_mtc0_sr(insn))
+    if (!modifies_sr && gdb_read_orig_insn(regs->epc + 4, &insn) && gdb_is_mtc0_sr(insn))
         modifies_sr = true;
 
     if (!gdb_step_ie_masked) {
@@ -1165,8 +1167,8 @@ static void gdb_enter_loop(reg_block_t *regs, uint8_t sig, bool is_watch_hit, bo
             }
             p++;
             uint32_t len = (uint32_t)parse_hex_u64(&p);
-            if (len * 2u >= sizeof(gdb_tx_buf)) {
-                len = (uint32_t)((sizeof(gdb_tx_buf) - 2u) / 2u);
+            if (len * 2 >= sizeof(gdb_tx_buf)) {
+                len = (uint32_t)((sizeof(gdb_tx_buf) - 2) / 2);
             }
 
             bool rdram = gdb_is_rdram_kseg0(addr, len) || gdb_is_rdram_kseg1(addr, len);
@@ -1188,14 +1190,14 @@ static void gdb_enter_loop(reg_block_t *regs, uint8_t sig, bool is_watch_hit, bo
                     }
                 } else {
                     uint32_t w = 0;
-                    if (!gdb_safe_read32(cur & ~3u, &w)) {
+                    if (!gdb_safe_read32(cur & ~3, &w)) {
                         ok = false;
                         break;
                     }
-                    b = (uint8_t)((w >> ((3u - (cur & 3u)) * 8u)) & 0xFFu);
+                    b = (uint8_t)((w >> ((3 - (cur & 3)) * 8)) & 0xFF);
                 }
-                *dst++ = hex_chars[(b >> 4) & 0xFu];
-                *dst++ = hex_chars[b & 0xFu];
+                *dst++ = hex_chars[(b >> 4) & 0xF];
+                *dst++ = hex_chars[b & 0xF];
             }
             if (!ok) {
                 gdb_send_str("E14");
@@ -1278,7 +1280,7 @@ static void gdb_enter_loop(reg_block_t *regs, uint8_t sig, bool is_watch_hit, bo
             if (*p != ',') { gdb_send_str("E22"); break; }
             p++;
             uint32_t addr = (uint32_t)parse_hex_u64(&p);
-            uint32_t kind = 4u;
+            uint32_t kind = 4;
             if (*p == ',') {
                 p++;
                 kind = (uint32_t)parse_hex_u64(&p);
@@ -1293,11 +1295,11 @@ static void gdb_enter_loop(reg_block_t *regs, uint8_t sig, bool is_watch_hit, bo
                         gdb_send_str("E28"); /* ENOSPC: VR4300 has 1 watchpoint */
                         break;
                     }
-                    uint32_t phys = addr & 0x1FFFFFFFu;
+                    uint32_t phys = addr & 0x1FFFFFFF;
                     gdb_watch.active = true;
                     gdb_watch.addr = addr;
                     gdb_watch.phys_addr = phys;
-                    gdb_watch.len = kind ? kind : 4u;
+                    gdb_watch.len = kind ? kind : 4;
                     gdb_watch.type = (uint8_t)type;
                     gdb_send_str("OK");
                 } else {
@@ -1447,7 +1449,7 @@ static void gdb_exception_handler(exception_t *ex)
 {
     if (gdb_mem_fault_guard) {
         gdb_mem_fault_occurred = true;
-        ex->regs->epc += 4u;
+        ex->regs->epc += 4;
         return;
     }
 
@@ -1465,7 +1467,7 @@ static void gdb_exception_handler(exception_t *ex)
         uint32_t insn = 0;
         if (gdb_is_rdram_kseg0(ex->regs->epc, 4) && gdb_safe_read32(ex->regs->epc, &insn)) {
             if (insn == MIPS_BREAK_MANUAL) {
-                ex->regs->epc += 4u;
+                ex->regs->epc += 4;
             }
         }
     }
@@ -1635,7 +1637,7 @@ void n64cart_gdb_close(void)
     disable_interrupts();
     gdb_inited = false;
     if (gdb_use_hw_irq || gdb_use_quiet) {
-        n64cart_uart_set_ctrl(0u);
+        n64cart_uart_set_ctrl(0);
     }
     if (gdb_use_hw_irq) {
         unregister_CART_handler(gdb_cart_irq_cb);

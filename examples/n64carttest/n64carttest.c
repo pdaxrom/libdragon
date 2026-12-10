@@ -107,9 +107,9 @@ int main(void)
 
     debugf("n64carttest: present=%d board=%s caps=0x%08" PRIX32 " fw=v%lu.%02lu (%07" PRIx32 ")\n",
            present ? 1 : 0, n64cart_get_board_name(board), caps,
-           (unsigned long)((fw_ver >> 8) & 0xFFu), (unsigned long)(fw_ver & 0xFFu), fw_hash);
+           (unsigned long)((fw_ver >> 8) & 0xFF), (unsigned long)(fw_ver & 0xFF), fw_hash);
 
-    static const uint32_t led_colors[] = { 0x000000u, 0xFF0000u, 0x00FF00u, 0x0000FFu, 0xFFFFFFu };
+    static const uint32_t led_colors[] = { 0x000000, 0xFF0000, 0x00FF00, 0x0000FF, 0xFFFFFF };
     static const char *const led_names[] = { "OFF", "RED/ON", "GREEN", "BLUE", "WHITE" };
     int led_idx = 0;
     int ping_count = 0;
@@ -127,7 +127,7 @@ int main(void)
                 printf("Board / HW_CAPS  : %s (0x%08" PRIX32 ")\n",
                        n64cart_get_board_name(board), caps);
                 printf("Firmware         : v%lu.%02lu (%07" PRIx32 "), %" PRIu32 " B\n",
-                       (unsigned long)((fw_ver >> 8) & 0xFFu), (unsigned long)(fw_ver & 0xFFu),
+                       (unsigned long)((fw_ver >> 8) & 0xFF), (unsigned long)(fw_ver & 0xFF),
                        fw_hash, fw_size);
             }
             printf("debug_init_usblog: %s%s\n",
@@ -161,21 +161,24 @@ int main(void)
             if (flash_ok) {
                 printf("SPI Flash        : %s (%02X %04X, %" PRIu32 " MB)\n",
                        finfo.name, finfo.manufacturer_id, finfo.device_id,
-                       finfo.size_bytes / (1024u * 1024u));
+                       finfo.size_bytes / (1024 * 1024));
             } else {
                 printf("SPI Flash        : not detected\n");
             }
 
             printf("ROMFS (romfs:/)  : %s", romfs_ok ? "MOUNTED" : "OFF");
             if (romfs_ok) {
-                printf(" (free: %" PRIu32 " KB)\n", n64cart_romfs_free_bytes() / 1024u);
+                printf(" (free: %" PRIu32 " KB)\n", n64cart_romfs_free_bytes() / 1024);
                 dir_t ent;
                 int shown = 0;
                 int res = dir_findfirst("romfs:/", &ent);
                 while (res == 0 && shown < 6) {
-                    printf("  %s %s (%lld B)\n",
-                           ent.d_type == DT_DIR ? "[DIR]" : "     ",
-                           ent.d_name, (long long)ent.d_size);
+                    if (ent.d_type == DT_DIR) {
+                        printf("  [DIR] %s\n", ent.d_name);
+                    } else {
+                        printf("        %s (%lld B)\n",
+                               ent.d_name, (long long)ent.d_size);
+                    }
                     shown++;
                     res = dir_findnext("romfs:/", &ent);
                 }

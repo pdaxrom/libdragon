@@ -85,32 +85,34 @@
  * Low-level SPI NOR flash access over N64cart PI registers
  * -------------------------------------------------------------------------- */
 
-#define N64C_REG_SYS_CTRL       0x1FD0100Cu
-#define N64C_REG_SSI_SR         0x1FD01010u
-#define N64C_REG_SSI_DR0        0x1FD01014u
+/// @cond
+#define N64C_REG_SYS_CTRL       0x1FD0100C
+#define N64C_REG_SSI_SR         0x1FD01010
+#define N64C_REG_SSI_DR0        0x1FD01014
 
-#define N64C_FLASH_CS_HIGH      0x01u
-#define N64C_FLASH_MODE_QUAD    0x10u
+#define N64C_FLASH_CS_HIGH      0x01
+#define N64C_FLASH_MODE_QUAD    0x10
 
-#define N64C_SSI_SR_TFNF_BITS   0x01u
-#define N64C_SSI_SR_RFNE_BITS   0x02u
+#define N64C_SSI_SR_TFNF_BITS   0x01
+#define N64C_SSI_SR_RFNE_BITS   0x02
 
-#define N64C_FLASH_CMD_WREN     0x06u
-#define N64C_FLASH_CMD_RDSR     0x05u
-#define N64C_FLASH_CMD_JEDEC    0x9Fu
+#define N64C_FLASH_CMD_WREN     0x06
+#define N64C_FLASH_CMD_RDSR     0x05
+#define N64C_FLASH_CMD_JEDEC    0x9F
 
-#define N64C_FLASH_CMD_ERASE_24 0x20u
-#define N64C_FLASH_CMD_WRITE_24 0x02u
-#define N64C_FLASH_CMD_READ_24  0x0Bu
+#define N64C_FLASH_CMD_ERASE_24 0x20
+#define N64C_FLASH_CMD_WRITE_24 0x02
+#define N64C_FLASH_CMD_READ_24  0x0B
 
-#define N64C_FLASH_CMD_ERASE_32 0x21u
-#define N64C_FLASH_CMD_WRITE_32 0x12u
-#define N64C_FLASH_CMD_READ_32  0x0Cu
+#define N64C_FLASH_CMD_ERASE_32 0x21
+#define N64C_FLASH_CMD_WRITE_32 0x12
+#define N64C_FLASH_CMD_READ_32  0x0C
 
 #define N64C_ROMFS_MAX_PATH_LEN    256
 #define N64C_ROMFS_DIR_SLOTS       8
 #define N64C_ROMFS_PREFIX_MAX      16
 #define N64C_ROMFS_DEFAULT_PREFIX  "romfs:/"
+/// @endcond
 
 typedef struct {
     uint8_t mf;
@@ -139,7 +141,7 @@ static uint8_t *n64c_flash_list = NULL;
 
 static inline uint32_t n64c_pi_read(uint32_t pi_addr)
 {
-    volatile uint32_t *uncached = (volatile uint32_t *)(pi_addr | 0xA0000000u);
+    volatile uint32_t *uncached = (volatile uint32_t *)(pi_addr | 0xA0000000);
     dma_wait();
     MEMORY_BARRIER();
     return *uncached;
@@ -147,7 +149,7 @@ static inline uint32_t n64c_pi_read(uint32_t pi_addr)
 
 static inline void n64c_pi_write(uint32_t pi_addr, uint32_t val)
 {
-    volatile uint32_t *uncached = (volatile uint32_t *)(pi_addr | 0xA0000000u);
+    volatile uint32_t *uncached = (volatile uint32_t *)(pi_addr | 0xA0000000);
     dma_wait();
     MEMORY_BARRIER();
     *uncached = val;
@@ -212,7 +214,7 @@ static void n64c_flash_put_get(const uint8_t *txbuf, uint8_t *rxbuf, size_t coun
             --tx_remaining;
         }
         if (can_get && (rx_remaining || rxskip)) {
-            uint8_t rxbyte = (uint8_t)(n64c_pi_read(N64C_REG_SSI_DR0) & 0xFFu);
+            uint8_t rxbyte = (uint8_t)(n64c_pi_read(N64C_REG_SSI_DR0) & 0xFF);
             if (rxskip) {
                 --rxskip;
             } else {
@@ -238,7 +240,7 @@ static void n64c_flash_wait_ready(void)
     uint8_t stat;
     do {
         n64c_flash_do_cmd(N64C_FLASH_CMD_RDSR, NULL, &stat, 1);
-    } while (stat & 0x01u);
+    } while (stat & 0x01);
 }
 
 static void n64c_flash_put_cmd_addr(uint8_t cmd, uint32_t addr, bool addr32)
@@ -285,7 +287,7 @@ bool n64cart_flash_get_info(n64cart_flash_info_t *info)
             }
         }
 
-        if (size_bytes == 0 && mf != 0x00u && mf != 0xFFu && rxbuf[2] >= 0x14u && rxbuf[2] <= 0x1Bu) {
+        if (size_bytes == 0 && mf != 0x00 && mf != 0xFF && rxbuf[2] >= 0x14 && rxbuf[2] <= 0x1B) {
             size_bytes = 1u << rxbuf[2];
             name = "JEDEC SPI Flash";
         }
